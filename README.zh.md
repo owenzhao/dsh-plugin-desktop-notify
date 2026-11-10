@@ -54,28 +54,22 @@ Android 上，**页面在后台但仍然活着**时，DSH Mobile 自己就会为
 
 但"页面还活着"是前提：手机熄屏、切后台太久被系统回收进程之后，WebView 里的 JS 不再
 运行，网关那条任务事件也就没人接收了——这时**任何客户端都发不出通知**。Android App
-目前没有自己的后台通道（没有前台服务，也没有 FCM），这一段是上游待补的一跳：
-[saya-ch/dsh-mobile#377](https://github.com/saya-ch/dsh-mobile/issues/377)。
+**0.7.3** 给这一段补了后台通道：一个需要手动打开的 `dataSync` 前台服务，WebView 被挂起
+之后事件流照样活着（[saya-ch/dsh-mobile#377](https://github.com/saya-ch/dsh-mobile/issues/377)）。
+更早的版本没有（没有前台服务，也没有 FCM）。
 - iPhone 上第一次要手动允许该站点发通知。
 
-Android App 的原生通道只带 `title`、`body`、`tag` 三个字段，其中 `tag` 由插件自己拼：
-`dsh-dn-<session id>`。**App 目前没有把 tag 还回页面**——它的点击 PendingIntent 里
-没有任何附加数据，所以点通知只会把 App 拉到前台，页面无从知道是哪一条。
+Android App 的原生通道带 `title`、`body`、`tag`、`navigate` 四个字段，其中 `tag` 由插件
+自己拼：`dsh-dn-<session id>`。点击目标是 App 唯一接受的那种路由：
+`/?dsh-session=<base64url(session id)>`——会话 id 是不透明的，所以要编码后再传，App
+把它放进点击 Intent 的附加数据里。
 
-插件这边已经准备好精确跳转：只要页面地址里带回一个这样的 tag（参数名不限，例如
-`?dsh-notify=dsh-dn-session-xxx`），页面就会直接打开那条会话，不做任何猜测。插件发
-通知时同时带上 `navigate: "/?dsh-notify=<tag>"`——这是建议上游补的字段，形状和网页推送
-payload 里已有的 `navigate` 一致；现在的 App 会忽略它。
+参数含义由插件这边定义：只要页面地址里带回这条路由（或者我们自己的 tag，参数名不限，
+例如 `?dsh-notify=dsh-dn-session-xxx`），页面就直接打开那条会话，不做任何猜测。DSH
+Mobile 自己的移动端页面也认这条路由，所以点通知一定会落到正确的对话上。
 
-上游要补的是（见 [dsh-mobile](https://github.com/saya-ch/dsh-mobile)）：
-
-- **推荐**：`notification.notify` 增加可选 `navigate` 字段，App 把它放进 Intent 附加
-  数据，点击时用该路径打开页面。页面只负责定义参数含义，App 只负责搬运，和网页推送
-  的做法一致。
-- **最小改动**：把 `tag` 放进 Intent 附加数据，点击时用 `?dsh-notify=<tag>` 打开页面。
-
-在那之前，App 回到前台时的兜底是：只有一条待处理通知就直接打开它；有两条以上就不猜，
-只提示「有 N 条通知待处理」。
+0.7.3 之前的 App 会忽略 `navigate`，只把 App 拉到前台；那时 App 回到前台的兜底是：只有
+一条待处理通知就直接打开它；有两条以上就不猜，只提示「有 N 条通知待处理」。
 
 插件设置页（**设置 → 插件 → 桌面通知**）底部有一行「通知通道」，显示最近一次通知走
 的是哪条通道：App 原生通知 / 系统通知 / 手机推送。
@@ -245,8 +239,8 @@ Loader 行上的 `notifyInForeground` 仍然是**默认值**；设置页保存�
 - 手机端需要 HTTPS；地址不是 HTTPS 时插件无法通知。
 - 在 Android App 里，页面在后台但仍活着时 DSH Mobile 自己就会为回合结束发一条通知；
   插件在这一刻让位，所以一个回合只响一次。页面一旦被系统挂起（熄屏、进程被杀），
-  这条链路就断了，锁屏上不会有任何通知——见
-  [saya-ch/dsh-mobile#377](https://github.com/saya-ch/dsh-mobile/issues/377)。
+  这条链路就断了，锁屏上不会有任何通知——App 0.7.3 用它自己的前台服务补上了这一段，
+  见 [saya-ch/dsh-mobile#377](https://github.com/saya-ch/dsh-mobile/issues/377)。
 - iPhone 上锁屏通知靠 DSH Mobile 的网页推送；插件自己只在页面活着时弹本地通知。
 - 还没发布到 npm，目前按上面的方式从源码安装。
 

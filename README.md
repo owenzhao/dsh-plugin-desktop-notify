@@ -58,32 +58,26 @@ approvals and questions, the plugin speaks with its own title and body.
 
 "The page is still alive" is the catch: once the screen goes off, or the process is
 reclaimed, the WebView stops running and nobody receives the task event — no client
-can notify then. The Android app has no background channel of its own today (no
-foreground service, no FCM). That last hop is upstream:
-[saya-ch/dsh-mobile#377](https://github.com/saya-ch/dsh-mobile/issues/377).
+can notify then. The Android app grew a background channel for exactly this in
+**0.7.3**: an opt-in `dataSync` foreground service keeps the event stream alive
+after the WebView is suspended
+([saya-ch/dsh-mobile#377](https://github.com/saya-ch/dsh-mobile/issues/377)).
+Older apps have none (no foreground service, no FCM).
 
-The Android app's native channel carries only `title`, `body` and `tag`, and the
-plugin builds the tag itself: `dsh-dn-<session id>`. **The app does not hand that
-tag back today** — its tap PendingIntent carries no extras, so a tap merely brings
-the app to the front and the page never learns which notification was tapped.
+The Android app's native channel carries `title`, `body`, `tag` and `navigate`. The
+plugin builds the tag itself: `dsh-dn-<session id>`. The tap target is the route
+the app accepts: `/?dsh-session=<base64url(session id)>` — the Session id is
+opaque, so it travels encoded, and the app puts the route into the tap Intent.
 
-The plugin side is ready for the exact case: whenever the page URL carries such a tag
-(any parameter name, e.g. `?dsh-notify=dsh-dn-session-xxx`), the page opens that
-Session directly, with no guessing. The plugin also sends
-`navigate: "/?dsh-notify=<tag>"` with the notification — the field proposed upstream,
-shaped like the `navigate` the web push payload already uses. Today's app ignores it.
+The plugin owns the meaning of the parameter: whenever the page URL carries that
+route — or one of our own tags, under any parameter name, e.g.
+`?dsh-notify=dsh-dn-session-xxx` — the page opens that Session directly, with no
+guessing. DSH Mobile's own mobile page understands the same route, so a tap opens
+the right conversation either way.
 
-What the app side needs ([dsh-mobile](https://github.com/saya-ch/dsh-mobile)):
-
-- **Preferred**: an optional `navigate` field on `notification.notify`. The app puts
-  it into the Intent extras and opens that path on tap. The page owns the meaning of
-  the parameter, the app only carries it — the same split the web push uses.
-- **Smallest change**: put the `tag` into the Intent extras and open the page with
-  `?dsh-notify=<tag>` on tap.
-
-Until then, the fallback when the app returns to the front is: with exactly one
-notification waiting, open it; with several, do not guess and just report how many
-are waiting.
+Apps older than 0.7.3 ignore `navigate` and only bring themselves to the front. The
+fallback when the app returns to the front is then: with exactly one notification
+waiting, open it; with several, do not guess and just report how many are waiting.
 
 Settings → Plugins → **桌面通知** ends with a "通知通道" line showing which channel
 raised the last notification: app native / system / mobile push.
@@ -284,7 +278,8 @@ desktop and in the iPhone web app.
 - In the Android app, DSH Mobile announces a finished turn itself while the
   phone's page is hidden but still alive. The plugin stands down there, so one turn
   rings once. Once the page is suspended (screen off, process reclaimed) that chain
-  breaks and a locked screen stays silent — see
+  breaks and a locked screen stays silent — app 0.7.3 covers that gap with its own
+  opt-in foreground service, see
   [saya-ch/dsh-mobile#377](https://github.com/saya-ch/dsh-mobile/issues/377).
 - The plugin is not published to npm yet; install it from a checkout as shown above.
 
