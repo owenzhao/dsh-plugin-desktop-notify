@@ -310,6 +310,17 @@ seconds when the host answered right away (an older host that does not know `wai
 A 30-second timer is the safety net for a request that never comes back. Requests
 without `wait` keep their old behaviour: they answer immediately.
 
+### A fresh page still owes the recent moments
+
+When the page asks for the first time, the queue may already hold a moment from a
+few minutes ago: the app's background service has already posted its fixed wording
+("Task finished") for it. The browser half does not drop that queue — the moments
+from the last ten minutes are shown with this plugin's wording, which replaces the
+app's fixed text. Older moments are left alone.
+
+So after an app restart or a page reload the phone shows this plugin's session name
+and summary, not the app's fixed wording.
+
 ## Troubleshooting
 
 - Open the Harness window with `?notify-debug` appended to its URL to show a status
