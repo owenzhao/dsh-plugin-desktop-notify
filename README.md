@@ -53,8 +53,9 @@ plugin's notifications too — the two cannot be separated there.
 
 DSH Mobile raises its own Android notification for a finished turn while the
 phone's page is hidden **but still alive**, with a fixed title and body. The plugin
-stands down for that exact moment, so one turn rings once; in the foreground, and for
-approvals and questions, the plugin speaks with its own title and body.
+posts into the app's own notification slot, so its own wording *replaces* the app's
+instead of joining it: in the foreground, in the background, and for approvals and
+questions, one moment produces one notification — with the plugin's title and body.
 
 "The page is still alive" is the catch: once the screen goes off, or the process is
 reclaimed, the WebView stops running and nobody receives the task event — no client
@@ -64,10 +65,38 @@ after the WebView is suspended
 ([saya-ch/dsh-mobile#377](https://github.com/saya-ch/dsh-mobile/issues/377)).
 Older apps have none (no foreground service, no FCM).
 
+When the page is frozen or reclaimed, the plugin cannot post anything and the
+lock screen shows the app's own fixed wording — the one Android case that still
+cannot carry the plugin's text. Carrying it there needs the wording to travel with
+the upstream event itself, see
+[saya-ch/dsh-mobile#400](https://github.com/saya-ch/dsh-mobile/issues/400).
+
 The Android app's native channel carries `title`, `body`, `tag` and `navigate`. The
-plugin builds the tag itself: `dsh-dn-<session id>`. The tap target is the route
-the app accepts: `/?dsh-session=<base64url(session id)>` — the Session id is
-opaque, so it travels encoded, and the app puts the route into the tap Intent.
+tap target is the route the app accepts: `/?dsh-session=<base64url(session id)>` —
+the Session id is opaque, so it travels encoded, and the app puts the route into
+the tap Intent.
+
+The tag decides how many notifications one moment produces. The app's own task
+notification and this plugin's land in the same slot — same id, same channel — so
+Android shows one notification when the tags match and two when they do not. The
+plugin therefore borrows the app's tag, `dsh-task-bg-<digest>-<turn>`, where
+`<digest>` is the first 16 bytes of `sha256(JSON.stringify(session id))` in hex,
+and falls back to its own `dsh-dn-<session id>` when the host half could not
+compute it.
+
+The app itself posts a task notification on **two** channels: its background
+service (`dsh-task-bg-…`) and its own page (`dsh-task-done-…`). The digest and the
+turn are the same in both, but the tags differ, so Android keeps two records and the
+user sees the same fixed wording twice. The plugin therefore also routes the app's
+page-side tag into the background service's slot — it wraps the native bridge and
+rewrites `dsh-task-done-<digest>-<turn>` to `dsh-task-bg-<digest>-<turn>` before the
+call goes out. Nothing is swallowed: the notification is posted, only in the slot
+everybody shares.
+
+Known limit: the app's background path uses `dsh-task-bg-` in the debug build and
+after upstream #395, but `dsh-task-done-` in the 0.7.3 release. On the 0.7.3
+release the plugin's own notification therefore lands in the app's *page* slot, and
+the two still show side by side.
 
 The plugin owns the meaning of the parameter: whenever the page URL carries that
 route — or one of our own tags, under any parameter name, e.g.
@@ -78,6 +107,23 @@ the right conversation either way.
 Apps older than 0.7.3 ignore `navigate` and only bring themselves to the front. The
 fallback when the app returns to the front is then: with exactly one notification
 waiting, open it; with several, do not guess and just report how many are waiting.
+
+A tap does not have to restart the page. The app asks the live page to open the
+Session through `window.__dshMobileOpenSession(route)` and reloads the document
+only when the call does not answer `true`. That page-side half arrived with
+upstream #395; until the installed dsh-mobile plugin carries it, every tap
+restarts the page ("load → new chat → conversation"). The plugin registers the
+same global on the Android app's page — and only there, so the desktop and the
+iPhone web app keep their own behaviour — with the same answer: `false` when the
+route carries no Session, when the page has no navigation service, or when the
+Session list is ready and does not contain that Session (then the app reloads
+the page, which loads the list first).
+
+The app injects its native bridge after the page starts, so the bridge can still
+be missing when the plugin applies. The global is therefore registered as soon
+as the bridge is there, and the plugin looks again on every poll while it is
+missing. A global that somebody else already owns — upstream 0.8.7 and later
+register their own — is left alone.
 
 Settings → Plugins → **桌面通知** ends with a "通知通道" line showing which channel
 raised the last notification: app native / system / mobile push.
@@ -224,12 +270,14 @@ from the settings tab wins over it:
 ```
 host half (Node)                                  browser half
 ┌──────────────────────────────┐                 ┌──────────────────────────────┐
-│ session/event firehose       │                 │ polls every 2s               │
+│ session/event firehose       │                 │ long-polls the route         │
 │  turn/end                    │   GET           │  /desktop-notify/pending     │
-│  approval/asked      ────────┼──?after=<id>───▶│  ──▶ Web Notification        │
-│  tool/call ask_user_question │                 │      click ──▶ openSession() │
-│ queue {id, sessionId, title} │                 │  focus ──────▶ openSession() │
-└──────────────────────────────┘                 └──────────────────────────────┘
+│  approval/asked      ────────┼──?after=<id>───▶│    ?wait=1                   │
+│  tool/call ask_user_question │   &wait=1       │  ──▶ Web Notification        │
+│ queue {id, sessionId, title} │                 │      click ──▶ openSession() │
+│ holds a request until a      │                 │  focus ──────▶ openSession() │
+│ moment arrives               │                 └──────────────────────────────┘
+└──────────────────────────────┘
 ```
 
 The browser client only exposes the Session list — approvals and questions never
@@ -244,6 +292,23 @@ transition, which still covers the most common case.
 The browser half then picks the channel the platform offers: the Android app's native
 channel inside the DSH Mobile app, and the plain `Notification` constructor on the
 desktop and in the iPhone web app.
+
+### The route is long-polled
+
+`GET /desktop-notify/pending?after=<id>&wait=1` asks the host to **hold** the request
+when there is nothing to read yet, and to answer it the moment a moment arrives
+(within 20 s; `wait=<ms>` asks for a shorter hold). The answer says whether it was
+held (`"waited": true`).
+
+That matters on a phone: a hidden page has its timers throttled by the browser, so a
+plain poll can take a minute to notice a new moment — and the phone's lock screen
+keeps showing the app's own fixed wording until then. A held request is not a timer,
+so it cannot be throttled.
+
+The browser half asks again at once when the host held the request, and after two
+seconds when the host answered right away (an older host that does not know `wait`).
+A 30-second timer is the safety net for a request that never comes back. Requests
+without `wait` keep their old behaviour: they answer immediately.
 
 ## Troubleshooting
 
@@ -271,7 +336,8 @@ desktop and in the iPhone web app.
 
 - Notifications are only raised while a Harness window is open; nothing runs in the
   background.
-- The page polls, so the delay between the event and the banner is up to ~2 seconds.
+- The page long-polls, so the delay between the event and the banner is a moment.
+  A host half that does not know `wait` falls back to a two-second poll.
 - Notification permission belongs to the Harness app or the browser; the plugin cannot
   grant it.
 - A phone needs HTTPS; over plain HTTP the plugin has no way to notify.
