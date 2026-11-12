@@ -162,6 +162,14 @@ resolution), but with the **title and body written by the plugin**. With
 Session name and the first line of the reply instead of the upstream's fixed
 "回复已就绪 / 有一项回复已准备好查看。".
 
+The Session name in that title is the name DSH gives the Session — the one it
+writes after the first message, or the one you gave it by renaming the Session.
+It is not the working directory's folder name: the host half asks the host's
+title service, which folds the Session log, so the name is right even when the
+plugin started after the Session did or another instance of the plugin was live
+when the name arrived. Without that, the lock screen showed the folder name
+instead — a long `dsh-plugin-…` that meant nothing on a phone.
+
 The upstream push and the plugin's push share **one switch per category**, so with
 both on, one moment buzzes twice (the upstream's fixed wording plus the plugin's
 own). The plugin therefore sends its push under the **"计划"** category — the one the
@@ -312,6 +320,15 @@ app's fixed text. Older moments are left alone.
 
 So after an app restart or a page reload the phone shows this plugin's session name
 and summary, not the app's fixed wording.
+
+A moment is still announced once per device. The ids this origin has shown live in
+`dsh.notify.seen` (the last 64), so a reload, a rebuilt client bundle or a second
+window stays quiet about what the user has already seen. The polling loop also
+belongs to its plugin instance: when the harness replaces the bundle, teardown
+aborts the held request and the loop does not start another round, and a new
+instance takes a page-level slot so a loop that outlived its teardown any other
+way goes quiet on its own. Without that, every rebuild left one more loop behind,
+and one moment arrived as two or three identical notifications.
 
 ## Troubleshooting
 
