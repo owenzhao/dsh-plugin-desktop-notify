@@ -110,20 +110,12 @@ waiting, open it; with several, do not guess and just report how many are waitin
 
 A tap does not have to restart the page. The app asks the live page to open the
 Session through `window.__dshMobileOpenSession(route)` and reloads the document
-only when the call does not answer `true`. That page-side half arrived with
-upstream #395; until the installed dsh-mobile plugin carries it, every tap
-restarts the page ("load → new chat → conversation"). The plugin registers the
-same global on the Android app's page — and only there, so the desktop and the
-iPhone web app keep their own behaviour — with the same answer: `false` when the
-route carries no Session, when the page has no navigation service, or when the
-Session list is ready and does not contain that Session (then the app reloads
-the page, which loads the list first).
-
-The app injects its native bridge after the page starts, so the bridge can still
-be missing when the plugin applies. The global is therefore registered as soon
-as the bridge is there, and the plugin looks again on every poll while it is
-missing. A global that somebody else already owns — upstream 0.8.7 and later
-register their own — is left alone.
+only when the call does not answer `true`. That page-side half belongs to the
+mobile page itself (upstream #395, shipped in dsh-mobile 0.8.7), so the plugin
+does not register the global and leaves whoever owns it alone. The plugin once
+carried a shim for older pages; it was removed once 0.8.7 shipped the real one,
+because the two implementations would only diverge. Against a dsh-mobile older
+than 0.8.7 a tap still restarts the page.
 
 Settings → Plugins → **桌面通知** ends with a "通知通道" line showing which channel
 raised the last notification: app native / system / mobile push.
