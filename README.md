@@ -2,8 +2,9 @@
 
 Desktop notifications for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) —
 one ping when a turn finishes, when the agent asks you a question, and when an
-approval is waiting. Clicking a notification brings the app forward **and opens the
-conversation that raised it**.
+approval is waiting. Clicking a notification brings the app forward, **opens the
+conversation that raised it, and lands on the head of that reply** — the same
+landing as clicking its mark on the turn rail, without the extra click.
 
 No helper app, no `osascript`, no shell hooks. Everything runs inside the Harness
 client, so the notification is delivered under the **DeepSeek Harness** identity
@@ -20,7 +21,8 @@ English | [简体中文](./README.zh.md)
 | An approval is waiting | `approval/asked` in the Session event stream | body = `需要批准：<tool name>` |
 | Plugin first activated | once per browser profile | a "notifications enabled" hello |
 
-- Clicking a notification opens the Session that raised it.
+- Clicking a notification opens the Session that raised it and lands on the head of
+  the reply it was about (the newest one when the moment named no turn).
 - If the platform activates the app without delivering the click (Electron on macOS
   sometimes does), that activation counts as a click only when the notification was
   dismissed a moment earlier. Coming back to the app any other way — Cmd+Tab, the Dock,
@@ -274,7 +276,8 @@ host half (Node)                                  browser half
 │  turn/end                    │   GET           │  /desktop-notify/pending     │
 │  approval/asked      ────────┼──?after=<id>───▶│    ?wait=1                   │
 │  tool/call ask_user_question │   &wait=1       │  ──▶ Web Notification        │
-│ queue {id, sessionId, title} │                 │      click ──▶ openSession() │
+│ queue {id, sessionId, turn,  │                 │      click ──▶ openSession() │
+│       title}                 │                 │               + revealTurn() │
 │ holds a request until a      │                 │  focus ──────▶ openSession() │
 │ moment arrives               │                 └──────────────────────────────┘
 └──────────────────────────────┘
@@ -284,6 +287,11 @@ The browser client only exposes the Session list — approvals and questions nev
 reach it. The host half watches the Session event firehose instead and keeps a short
 queue, served on one read-only route. That is what lets every notification carry the
 `sessionId` it belongs to, so a click always navigates to the right conversation.
+The turn `turn/end` and `tool/call` carry rides along too, so the click can land on
+the reply instead of the tail: `revealTurn()` does what clicking that turn's mark on
+the rail does — the turn's first visible row, 24px below the top of the scrollport.
+The workspace service selects a Session but has no notion of a place inside it, so
+the landing is a scroll on the transcript the turn already wrote.
 
 The browser half keeps a fallback: if the route is unavailable (a composition without
 a web server), it falls back to watching the Session list for a running → finished
@@ -348,6 +356,10 @@ and one moment arrived as two or three identical notifications.
 - Clicking focuses the app but does not switch Sessions: this is the Electron
   limitation described above; the focus fallback is what normally resolves it. If it
   still fails, the status line reports `open failed: …` with the reason.
+- It switches Sessions but stays at the tail: the reply may be older than the loaded
+  page, which the plugin cannot page back to; or the turn is still running, in which
+  case the view follows its own newest row and the landing gives up within a second
+  rather than fight it.
 - Nothing on a phone: read the "通知通道" line in the settings tab. "尚未发出通知"
   means no channel was found at all, which usually means the address is not HTTPS;
   "手机推送" means the phone's own push delivered it and the plugin stood down.
