@@ -1,5 +1,7 @@
 # dsh-plugin-desktop-notify
 
+> [DSH 插件总览](https://owenzhao.github.io/dsh-plugins/) · 我的 DeepSeek Harness 插件合集
+
 给 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 的桌面通知插件：
 一轮跑完、我提问等你回答、有审批等你点的时候各弹一条。点通知会把 App 拉到前台，
 **并直接打开发出这条通知的那条对话**。
@@ -14,8 +16,9 @@
 | 时机 | 判断依据 | 通知 |
 |---|---|---|
 | 一轮结束 | 会话事件流里的 `turn/end` | 标题 = 会话名，正文 = 这条回复的第一行 |
-| 我提问 | `ask_user_question` 的 `tool/call` | 正文 `在等你回答：<问题原文>` |
+| 我提问 | `user-questions/request` 瀑布事件 | 正文 `在等你回答：<问题原文>` |
 | 有审批 | 会话事件流里的 `approval/asked` | 正文 `需要批准：<工具名>` |
+| Computer Use 要授权 | 同一个 `user-questions/request`，带 `intent.kind: approval` | 正文 `需要授权：<应用名>` |
 | 插件首次启用 | 每个浏览器配置一次 | 一条「通知已启用」的说明 |
 
 - 点通知会切到发出它的那条会话，并直接落到那一轮回复的开头——和点右边那排回合标记
@@ -166,37 +169,15 @@ category })`：走同一条投递管线（VAPID、加密、引用解析），但
 
 ## 安装
 
-这是一个双面包：宿主半边（`lib/index.js`）+ 浏览器半边（`lib/client.js`）。
-它像普通插件一样作为 profile 依赖安装，浏览器半边由 Loader 的一行启用后下发。
+```sh
+dsh plugin --profile <profile> add github:owenzhao/dsh-plugin-desktop-notify
+```
 
-1. 装进你的 profile：
+这个包是 bundle：`dsh.bundle.patch` 会自己插入 `desktop-notify` 那一行，不需要再手动改 `cordis.patch.yml`。装完重启 Harness——客户端启动图是在页面渲染时组装的。
 
-   ```sh
-   # 发布到 npm 之后
-   dsh plugin --profile <profile> add dsh-plugin-desktop-notify
+系统询问时，允许 **DeepSeek Harness** 发送通知。首次启用会弹一条一次性说明，那次调用也正是触发权限询问的时机。
 
-   # 或者直接从源码目录安装
-   dsh plugin --profile <profile> add link:/绝对路径/dsh-plugin-desktop-notify
-   ```
-
-   安装时 DSH 会警告「declares no dsh.bundle」，这是正常的：bundle 是整层 patch 层，
-   而这里只是单个插件行。
-
-2. 在 `$DSH_HOME/profiles/<profile>/cordis.patch.yml` 里加一行：
-
-   ```yaml
-   - insert:
-       - id: desktop-notify
-         name: dsh-plugin-desktop-notify
-   ```
-
-3. 重启 Harness。客户端启动图是在页面渲染时组装的，所以重启才会激活插件。
-
-4. 系统询问时，允许 **DeepSeek Harness** 发送通知。首次启用会弹一条一次性说明，
-   那次调用也正是触发权限询问的时机。
-
-5. 可选：系统设置 → 通知 → DeepSeek Harness → 提醒样式 改成 **提醒（Persistent）**，
-   通知就会一直停在屏幕上直到你点掉，而不是几秒后自己缩走。
+可选：系统设置 → 通知 → DeepSeek Harness → 提醒样式 改成 **提醒（Persistent）**，通知就会一直停在屏幕上直到你点掉，而不是几秒后自己缩走。
 
 ## 配置
 
@@ -229,7 +210,7 @@ Loader 行上的 `notifyInForeground` 仍然是**默认值**；设置页保存�
 │ 监听 session/event           │                 │ 长轮询这个路由               │
 │  turn/end                    │   GET           │  /desktop-notify/pending     │
 │  approval/asked      ────────┼──?after=<id>───▶│    ?wait=1                   │
-│  tool/call ask_user_question │   &wait=1       │  ──▶ 系统通知                │
+│  user-questions/request      │   &wait=1       │  ──▶ 系统通知                │
 │ 队列 {id, sessionId, turn,   │                 │      点击 ──▶ openSession()  │
 │       title}                 │                 │               + revealTurn() │
 │ 挂起请求，直到有新事件        │                 │ 窗口焦点 ──▶ openSession()  │
@@ -238,10 +219,18 @@ Loader 行上的 `notifyInForeground` 仍然是**默认值**；设置页保存�
 
 浏览器端的客户端接口只暴露「会话列表」，审批和提问根本到不了它手上。所以宿主半边
 改去监听会话事件流，维护一个短队列，用一个只读路由发出去。这样每条通知都带着它
-所属的 `sessionId`，点击才能准确跳到对应对话；`turn/end` 和 `tool/call` 带着的回合号
-也一起过去，所以点击能落到那条回复，而不是尾部——由 `revealTurn()` 完成，效果和点
-回合条上那个标记一样：这一轮第一个可见的行，落在滚动区顶部下方 24 像素。工作区服务
-只能选会话、不知道会话里的位置，所以这个落点是插件自己在对话上滚出来的。
+所属的 `sessionId`，点击才能准确跳到对应对话；`turn/end` 和 `turn/start` 带着的回合号
+也一起过去，所以点击能落到那条回复，而不是尾部——由 `revealTurn()` 完成：它点的是
+回合条上那个回合自己的标记，和读者手动点一下完全一样，连那一轮的历史都会由 DSH 自己
+翻页载入。工作区服务只能选会话、不知道会话里的位置；而插件自己滚出来的落点留不住，
+对话会重新锚定，最后还是回到尾部。
+
+提问是事件流之外的一类：`ask_user_question` 工具、Computer Use 的应用授权、真实移动
+指针，全都走 `ctx.userQuestions`，它派发的是 `user-questions/request` 瀑布事件，**不会**
+往会话事件流里写任何东西——所以只监听事件流时，Computer Use 问你「要不要把某个应用
+交给它」的那一刻是听不到的。宿主半边改成监听这个瀑布事件，并且 `prepend` 挂在最外层：
+认领了这个请求的回答者不会调 `next()`，挂在里面就只能听到没人回答的请求，那正好是
+没人被问的那种。
 
 浏览器半边保留了兜底：如果那个路由拿不到（比如没有 Web 服务器的组合），就退回到
 监听会话列表的「运行中 → 已结束」，至少覆盖最常见的情况。

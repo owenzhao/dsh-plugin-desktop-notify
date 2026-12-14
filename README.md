@@ -1,5 +1,7 @@
 # dsh-plugin-desktop-notify
 
+> [DSH Plugins](https://owenzhao.github.io/dsh-plugins/) · my DeepSeek Harness plugin collection
+
 Desktop notifications for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) —
 one ping when a turn finishes, when the agent asks you a question, and when an
 approval is waiting. Clicking a notification brings the app forward, **opens the
@@ -17,8 +19,9 @@ English | [简体中文](./README.zh.md)
 | Moment | Detected from | Notification |
 |---|---|---|
 | A turn finishes | `turn/end` in the Session event stream | title = Session title, body = the first line of the reply |
-| The agent asks a question | a `tool/call` of `ask_user_question` | body = `在等你回答：<the question>` |
+| The agent asks a question | the `user-questions/request` waterfall | body = `在等你回答：<the question>` |
 | An approval is waiting | `approval/asked` in the Session event stream | body = `需要批准：<tool name>` |
+| Computer Use asks for an application or the pointer | the same `user-questions/request`, with `intent.kind: approval` | body = `需要授权：<app name>` |
 | Plugin first activated | once per browser profile | a "notifications enabled" hello |
 
 - Clicking a notification opens the Session that raised it and lands on the head of
@@ -206,41 +209,15 @@ never delivered. Only a fresh web app (steps 1 and 2) brings it back.
 
 ## Install
 
-The plugin is a dual-face package: a host half (`lib/index.js`) and a browser half
-(`lib/client.js`). It installs as an ordinary profile dependency, and the Loader
-serves the browser half from an enabled row.
+```sh
+dsh plugin --profile <profile> add github:owenzhao/dsh-plugin-desktop-notify
+```
 
-1. Install it into your profile:
+The package is a bundle: `dsh.bundle.patch` inserts its `desktop-notify` row, so no manual `cordis.patch.yml` edit is needed. Restart the Harness app after installing: the client boot graph is composed when the page renders.
 
-   ```sh
-   # from npm, once published
-   dsh plugin --profile <profile> add dsh-plugin-desktop-notify
+Allow notifications for **DeepSeek Harness** when the system asks. The first activation raises a one-time "notifications enabled" notification, which also triggers the permission prompt.
 
-   # or straight from a checkout
-   dsh plugin --profile <profile> add link:/absolute/path/to/dsh-plugin-desktop-notify
-   ```
-
-   DSH warns that the package "declares no dsh.bundle". That is expected: a bundle is
-   a whole patch layer, while this is a single plugin row.
-
-2. Add the row to `$DSH_HOME/profiles/<profile>/cordis.patch.yml`:
-
-   ```yaml
-   - insert:
-       - id: desktop-notify
-         name: dsh-plugin-desktop-notify
-   ```
-
-3. Restart the Harness app. The client boot graph is composed when the page renders,
-   so a restart is what activates the plugin.
-
-4. Allow notifications for **DeepSeek Harness** when the system asks. The first
-   activation raises a one-time "notifications enabled" notification, which is also
-   what triggers the permission prompt.
-
-5. Optional: set 系统设置 → 通知 → DeepSeek Harness → **Alert Style** to
-   *Persistent* if you want the banner to stay until dismissed instead of sliding
-   away after a few seconds.
+Optional: set 系统设置 → 通知 → DeepSeek Harness → **Alert Style** to *Persistent* if you want the banner to stay until dismissed instead of sliding away after a few seconds.
 
 ## Configuration
 
@@ -275,7 +252,7 @@ host half (Node)                                  browser half
 │ session/event firehose       │                 │ long-polls the route         │
 │  turn/end                    │   GET           │  /desktop-notify/pending     │
 │  approval/asked      ────────┼──?after=<id>───▶│    ?wait=1                   │
-│  tool/call ask_user_question │   &wait=1       │  ──▶ Web Notification        │
+│ user-questions/request       │   &wait=1       │  ──▶ Web Notification        │
 │ queue {id, sessionId, turn,  │                 │      click ──▶ openSession() │
 │       title}                 │                 │               + revealTurn() │
 │ holds a request until a      │                 │  focus ──────▶ openSession() │
@@ -287,11 +264,19 @@ The browser client only exposes the Session list — approvals and questions nev
 reach it. The host half watches the Session event firehose instead and keeps a short
 queue, served on one read-only route. That is what lets every notification carry the
 `sessionId` it belongs to, so a click always navigates to the right conversation.
-The turn `turn/end` and `tool/call` carry rides along too, so the click can land on
-the reply instead of the tail: `revealTurn()` does what clicking that turn's mark on
-the rail does — the turn's first visible row, 24px below the top of the scrollport.
-The workspace service selects a Session but has no notion of a place inside it, so
-the landing is a scroll on the transcript the turn already wrote.
+The turn `turn/end` and `turn/start` carry rides along too, so the click can land on
+the reply instead of the tail: `revealTurn()` clicks that turn's mark on the rail —
+the same jump a reader makes — so the turn arrives at the top of the transcript even
+when its history has to be paged in first. The workspace service selects a Session
+but has no notion of a place inside it, and a scroll the page makes on its own does
+not hold: the Chat re-anchors and the reader ends up back at the tail.
+
+Questions are the exception to the event stream: the `ask_user_question` tool,
+Computer Use's application grant, and a physical pointer move all ask through
+`ctx.userQuestions`, which dispatches a `user-questions/request` waterfall and
+appends no Session event. The host half listens to that waterfall instead — prepended,
+because an answerer that claims the request never calls `next()`, so a listener further
+in would hear only the requests nobody answered.
 
 The browser half keeps a fallback: if the route is unavailable (a composition without
 a web server), it falls back to watching the Session list for a running → finished
