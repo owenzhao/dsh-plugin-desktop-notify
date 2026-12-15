@@ -1,5 +1,7 @@
 # dsh-plugin-desktop-notify
 
+[简体中文](./README.zh.md) | English
+
 > [DSH Plugins](https://owenzhao.github.io/dsh-plugins/) · my DeepSeek Harness plugin collection
 
 Desktop notifications for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) —
@@ -12,7 +14,9 @@ No helper app, no `osascript`, no shell hooks. Everything runs inside the Harnes
 client, so the notification is delivered under the **DeepSeek Harness** identity
 (the same one macOS shows in 系统设置 → 通知).
 
-English | [简体中文](./README.zh.md)
+![DSH Settings → Desktop notifications: switches, channel status and recent events](docs/screenshot.png)
+
+*Real macOS app screenshot: Settings → Desktop notifications.*
 
 ## Features
 

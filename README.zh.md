@@ -1,5 +1,7 @@
 # dsh-plugin-desktop-notify
 
+简体中文 | [English](./README.md)
+
 > [DSH 插件总览](https://owenzhao.github.io/dsh-plugins/) · 我的 DeepSeek Harness 插件合集
 
 给 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 的桌面通知插件：
@@ -9,7 +11,9 @@
 不需要独立 App、不需要 `osascript`、不需要 shell hook。全部跑在 Harness 客户端里，
 所以通知以 **DeepSeek Harness** 自己的身份发出（就是系统设置 → 通知里那条）。
 
-[English](./README.md) | 简体中文
+![DSH 设置 → 桌面通知：开关、通道状态与最近事件](docs/screenshot.png)
+
+*macOS 真机截图：设置 → 桌面通知。*
 
 ## 能做什么
 
