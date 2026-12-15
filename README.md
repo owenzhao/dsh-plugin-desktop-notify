@@ -214,7 +214,7 @@ never delivered. Only a fresh web app (steps 1 and 2) brings it back.
 ## Install
 
 ```sh
-dsh plugin --profile <profile> add github:owenzhao/dsh-plugin-desktop-notify
+dsh plugin --profile <profile> add @owenzhao_is_here/dsh-desktop-notify
 ```
 
 The package is a bundle: `dsh.bundle.patch` inserts its `desktop-notify` row, so no manual `cordis.patch.yml` edit is needed. Restart the Harness app after installing: the client boot graph is composed when the page renders.

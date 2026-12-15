@@ -174,7 +174,7 @@ category })`：走同一条投递管线（VAPID、加密、引用解析），但
 ## 安装
 
 ```sh
-dsh plugin --profile <profile> add github:owenzhao/dsh-plugin-desktop-notify
+dsh plugin --profile <profile> add @owenzhao_is_here/dsh-desktop-notify
 ```
 
 这个包是 bundle：`dsh.bundle.patch` 会自己插入 `desktop-notify` 那一行，不需要再手动改 `cordis.patch.yml`。装完重启 Harness——客户端启动图是在页面渲染时组装的。
