@@ -1,4 +1,4 @@
-# dsh-plugin-desktop-notify
+# @owenzhao/dsh-desktop-notify
 
 [简体中文](./README.zh.md) | English
 
@@ -243,7 +243,7 @@ from the settings tab wins over it:
 ```yaml
 - insert:
     - id: desktop-notify
-      name: dsh-plugin-desktop-notify
+      name: "@owenzhao/dsh-desktop-notify"
       config:
         notifyInForeground: false
 ```

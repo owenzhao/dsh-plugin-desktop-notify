@@ -1,5 +1,5 @@
 {
-  "name": "dsh-plugin-desktop-notify",
+  "name": "@owenzhao/dsh-desktop-notify",
   "version": "0.4.5",
   "description": "Desktop notifications for DeepSeek Harness: tells you when a turn finishes, when the agent asks a question, or when an approval is waiting.",
   "type": "module",
@@ -28,7 +28,9 @@
     "notifications",
     "macos",
     "android",
-    "mobile"
+    "mobile",
+    "owen",
+    "owen zhao"
   ],
   "license": "MIT",
   "dsh": {
@@ -39,7 +41,7 @@
       "platform": "web"
     }
   },
-  "author": "Zhao Xin",
+  "author": "Owen Zhao（肇鑫）",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/owenzhao/dsh-plugin-desktop-notify.git"
@@ -50,5 +52,8 @@
   },
   "engines": {
     "dsh": ">=0.2.2-rc.1"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

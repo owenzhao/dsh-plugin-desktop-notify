@@ -1,4 +1,4 @@
-# dsh-plugin-desktop-notify
+# @owenzhao/dsh-desktop-notify
 
 简体中文 | [English](./README.md)
 
@@ -201,7 +201,7 @@ Loader 行上的 `notifyInForeground` 仍然是**默认值**；设置页保存�
 ```yaml
 - insert:
     - id: desktop-notify
-      name: dsh-plugin-desktop-notify
+      name: "@owenzhao/dsh-desktop-notify"
       config:
         notifyInForeground: false
 ```
