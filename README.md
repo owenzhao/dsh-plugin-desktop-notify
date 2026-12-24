@@ -35,6 +35,7 @@ client, so the notification is delivered under the **DeepSeek Harness** identity
   dismissed a moment earlier. Coming back to the app any other way — Cmd+Tab, the Dock,
   the menu bar — leaves your current view alone.
 - Subagent Sessions and blank Sessions are skipped, so a fan-out does not spam you.
+- A question's notification is withdrawn once the question is answered, cancelled, or times out. A timed question's phone push expires with its prompt; a banner that has already arrived cannot be taken back (Android's bridge has no dismiss call), so it may remain until dismissed.
 
 ## Requirements
 
