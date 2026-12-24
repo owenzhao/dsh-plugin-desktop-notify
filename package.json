@@ -1,6 +1,6 @@
 {
   "name": "@owenzhao_is_here/dsh-desktop-notify",
-  "version": "0.4.6",
+  "version": "0.5.0",
   "description": "Desktop notifications for DeepSeek Harness: tells you when a turn finishes, when the agent asks a question, or when an approval is waiting.",
   "type": "module",
   "main": "lib/index.js",
