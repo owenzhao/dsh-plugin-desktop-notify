@@ -26,6 +26,7 @@ client, so the notification is delivered under the **DeepSeek Harness** identity
 | The agent asks a question | the `user-questions/request` waterfall | body = `在等你回答：<the question>` |
 | An approval is waiting | `approval/asked` in the Session event stream | body = `需要批准：<tool name>` |
 | Computer Use asks for an application or the pointer | the same `user-questions/request`, with `intent.kind: approval` | body = `需要授权：<app name>` |
+| macOS screen-recording consent prompt | `SCAlert` lines in the system log from `replayd` | body = `系统在等你允许屏幕录制`; withdrawn once the prompt is answered or closed |
 | Plugin first activated | once per browser profile | a "notifications enabled" hello |
 
 - Clicking a notification opens the Session that raised it and lands on the head of
@@ -35,6 +36,7 @@ client, so the notification is delivered under the **DeepSeek Harness** identity
   dismissed a moment earlier. Coming back to the app any other way — Cmd+Tab, the Dock,
   the menu bar — leaves your current view alone.
 - Subagent Sessions and blank Sessions are skipped, so a fan-out does not spam you.
+- On macOS 15 and later, the system occasionally shows its own screen-recording consent prompt; the plugin reminds you when it appears and withdraws the reminder when you answer it.
 - A question's notification is withdrawn once the question is answered, cancelled, or times out. A timed question's phone push expires with its prompt; a banner that has already arrived cannot be taken back (Android's bridge has no dismiss call), so it may remain until dismissed.
 
 ## Requirements
@@ -362,6 +364,8 @@ and one moment arrived as two or three identical notifications.
   A host half that does not know `wait` falls back to a two-second poll.
 - Notification permission belongs to the Harness app or the browser; the plugin cannot
   grant it.
+- The macOS screen-recording prompt reminder relies on the system log stream
+  (`/usr/bin/log stream`); with logging disabled, that reminder will not appear.
 - A phone needs HTTPS; over plain HTTP the plugin has no way to notify.
 - In the Android app, DSH Mobile announces a finished turn itself while the
   phone's page is hidden but still alive. The plugin stands down there, so one turn

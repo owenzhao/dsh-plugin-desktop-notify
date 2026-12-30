@@ -11,7 +11,7 @@ process.env.DSH_HOME = HOME;
 mkdirSync(join(HOME, "state"), { recursive: true });
 writeFileSync(join(HOME, "state", "desktop-notify.json"), JSON.stringify({ enabled: true, phoneText: "plugin" }));
 
-const { apply } = await import("../lib/index.js");
+const { apply, screenAlertEvent } = await import("../lib/index.js");
 
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 
@@ -156,6 +156,19 @@ test("an untimed question still notifies and withdraws once answered", async () 
 	assert.equal(all.length, 2);
 	assert.equal(all[1].kind, "withdrawn");
 	assert.equal(all[1].ref, all[0].id);
+});
+
+test("the replayd log line opens the screen-recording prompt and its answer closes it", () => {
+	const opening = "2026-12-29 08:57:15.491 Df replayd[79959:2872c6]  [INFO] +[SCAlert userAcknowledgementAlertWithBundleID:]:35";
+	const shown = "2026-12-29 08:57:15.689 Df replayd[79959:2872c6]  [INFO] +[SCAlert showAlertWithTitle:bodyText:defaultButtonText:secondaryButtonText:url:requireReponse:imageURL:]:145";
+	const accepted = "2026-12-29 08:57:20.000 Df replayd[79959:2872c6]  [INFO] +[SCAlert showAlertWithTitle:bodyText:defaultButtonText:secondaryButtonText:url:requireReponse:imageURL:]:161 user acknowledgement accepted";
+	const refused = "2026-12-29 08:57:27.129 Df replayd[79959:2872c6]  [INFO] +[SCAlert showAlertWithTitle:bodyText:defaultButtonText:secondaryButtonText:url:requireReponse:imageURL:]:161 user acknowledgement refused";
+	assert.equal(screenAlertEvent(opening), "open");
+	assert.equal(screenAlertEvent(shown), undefined);
+	assert.equal(screenAlertEvent(accepted), "close");
+	assert.equal(screenAlertEvent(refused), "close");
+	assert.equal(screenAlertEvent("2026-12-29 08:57:15.000 Df replayd[79959:2872c6] after 30.00 minutes, user acknowledgement required"), undefined);
+	assert.equal(screenAlertEvent("unrelated"), undefined);
 });
 
 // ---------------------------------------------------------------------------
@@ -318,5 +331,29 @@ test("a fresh page does not replay a question already withdrawn in the same queu
 	});
 	await new Promise((resolve) => setTimeout(resolve, 10));
 	assert.equal(env.NOTIFICATIONS.length, 0);
+	env.dispose();
+});
+
+test("the macOS screen-recording prompt is shown without a session and withdrawn when answered", async () => {
+	const env = client();
+	await tick();
+	const at = Date.now();
+	env.pushResponse({
+		notifications: [{ id: 20, at, kind: "screen", title: "DeepSeek Harness", body: "系统在等你允许屏幕录制" }],
+		waited: false,
+		...settings
+	});
+	await new Promise((resolve) => setTimeout(resolve, 10));
+	assert.equal(env.NOTIFICATIONS.length, 1);
+	assert.equal(env.NOTIFICATIONS[0].title, "DeepSeek Harness");
+	assert.equal(env.NOTIFICATIONS[0].body, "系统在等你允许屏幕录制");
+	assert.equal(env.NOTIFICATIONS[0].closed, false);
+	env.pushResponse({
+		notifications: [{ id: 21, at: at + 1, kind: "withdrawn", ref: 20 }],
+		waited: false,
+		...settings
+	});
+	await new Promise((resolve) => setTimeout(resolve, 10));
+	assert.equal(env.NOTIFICATIONS[0].closed, true);
 	env.dispose();
 });
